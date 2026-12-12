@@ -7,8 +7,8 @@
 :root{--bg:#f6f3ec;--paper:#fffdf8;--ink:#1d2a44;--guide:#a9a290;--accent:#e4572e;--ok:#2f8f5b;--muted:#6b6658;--line:#e2dccd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171c;--paper:#1d2027;--ink:#f1ede2;--guide:#6a6f7c;--accent:#ff7a4d;--ok:#59c48a;--muted:#a09b8d;--line:#2d313b}}
 :root[data-theme="dark"]{--bg:#15171c;--paper:#1d2027;--ink:#f1ede2;--guide:#6a6f7c;--accent:#ff7a4d;--ok:#59c48a;--muted:#a09b8d;--line:#2d313b}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,"Segoe UI",sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#app{display:flex;flex-direction:column;height:100%}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,"Segoe UI",sans-serif;touch-action:none;overscroll-behavior:none;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{display:flex;flex-direction:column;height:100%;height:100dvh}
 header{text-align:center;padding:14px 18px 8px}
 h1{font-size:26px;margin:0;letter-spacing:-.01em}
 #sub{color:var(--muted);font-size:15px;margin-top:4px}
@@ -76,7 +76,7 @@ function render(){
  $('#sub').textContent=`Frame ${fr+1} of ${F} · Line ${Math.min(row+1,N)} of ${N}`;
 }
 function say(t){const a=$('#alert');a.textContent=t;a.classList.remove('show');void a.offsetWidth;a.classList.add('show');clearTimeout(tm);tm=setTimeout(()=>a.classList.remove('show'),1600)}
-const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
 cv.addEventListener('pointerdown',e=>{
  e.preventDefault();
  if(e.pointerType==='pen')penSeen=true;
@@ -135,5 +135,7 @@ $('#dl').onclick=async()=>{
  catch(err){$('#note').textContent='Couldn’t save the image. Try a screenshot instead.'}
 };
 addEventListener('resize',size);addEventListener('orientationchange',()=>setTimeout(size,200));
+if(window.ResizeObserver)new ResizeObserver(size).observe(stage);
+if(window.visualViewport)visualViewport.addEventListener('resize',size);
 size();
 </script></body></html>
