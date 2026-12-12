@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Draw a Straight Line</title>
+<meta name="claude:search" content="Draw a Straight Line is a connect-the-dots drawing exercise for iPad and Apple Pencil. Across four frames of five lines you draw a straight line between two dots while staying inside dashed guide lines; leaving the safe zone erases the line. It ends with a Right in line! score page that can be saved as a PNG. Similar to a pen-control or handwriting warm-up.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f3ec;--paper:#fffdf8;--ink:#1d2a44;--guide:#a9a290;--accent:#e4572e;--ok:#2f8f5b;--muted:#6b6658;--line:#e2dccd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171c;--paper:#1d2027;--ink:#f1ede2;--guide:#6a6f7c;--accent:#ff7a4d;--ok:#59c48a;--muted:#a09b8d;--line:#2d313b}}
+:root[data-theme="dark"]{--bg:#15171c;--paper:#1d2027;--ink:#f1ede2;--guide:#6a6f7c;--accent:#ff7a4d;--ok:#59c48a;--muted:#a09b8d;--line:#2d313b}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,"Segoe UI",sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{display:flex;flex-direction:column;height:100%}
+header{text-align:center;padding:14px 18px 8px}
+h1{font-size:26px;margin:0;letter-spacing:-.01em}
+#sub{color:var(--muted);font-size:15px;margin-top:4px}
+#stage{flex:1;position:relative;margin:0 18px 18px;background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#alert{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--accent);color:#fff;font-weight:600;padding:10px 20px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .15s}
+#alert.show{opacity:1;animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-54%)}75%{transform:translateX(-46%)}}
+#results{position:absolute;inset:0;background:var(--paper);display:none;align-items:center;justify-content:center;padding:20px}
+.card{width:min(520px,100%);text-align:center}
+.card h2{font-size:44px;margin:0 0 6px;color:var(--accent);letter-spacing:-.02em}
+.card p{margin:0 0 20px;font-size:20px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:14px 18px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;font-size:18px;text-align:left}
+.row b{font-size:20px}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+button{font:inherit;font-size:16px;padding:12px 22px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+button.p{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#note{color:var(--muted);font-size:14px;margin-top:12px;min-height:18px}
+[hidden]{display:none!important}
+</style></head>
+<body><div id="app">
+<header><h1>Draw a straight line</h1><div id="sub"></div></header>
+<div id="stage"><canvas id="cv"></canvas><div id="alert" role="alert"></div>
+<div id="results"><div class="card">
+<h2>Right in line!</h2><p>Completed all 20 Lines!</p>
+<div class="row"><span>Lines completed in one attempt</span><b id="r1"></b></div>
+<div class="row"><span>Line Restarts</span><b id="r2"></b></div>
+<div class="btns"><button class="p" id="dl">Download score page (PNG)</button><button id="again">Play again</button></div>
+<div id="note"></div></div></div></div></div>
+<script>
+const $=s=>document.querySelector(s),cv=$('#cv'),cx=cv.getContext('2d'),stage=$('#stage');
+const N=5,F=4;
+let W,H,dpr,rowH,xl,xr,band,hit=36,fr=0,row=0,done=[],cur=null,penSeen=false,restLine=0,restTot=0,oneShot=0,locked=false,over=false,dls=null,tm;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ry=i=>rowH*(i+.5);
+function size(){
+ dpr=window.devicePixelRatio||1;const r=stage.getBoundingClientRect();W=r.width;H=r.height;
+ cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
+ rowH=H/N;xl=Math.min(110,W*.14);xr=W-Math.min(60,W*.07);band=Math.min(rowH*.3,18);render();
+}
+function dot(x,y,c){cx.fillStyle=c;cx.beginPath();cx.arc(x,y,12,0,6.3);cx.fill()}
+function path(pts,norm){
+ cx.beginPath();pts.forEach((p,i)=>{const x=norm?p[0]*W:p[0],y=norm?p[1]*H:p[1];i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
+}
+function render(){
+ cx.clearRect(0,0,W,H);
+ if(row<N&&!locked){
+  const y=ry(row);cx.strokeStyle=css('--guide');cx.lineWidth=2;cx.setLineDash([4,10]);cx.lineCap='round';
+  for(const d of[-band,band]){cx.beginPath();cx.moveTo(16,y+d);cx.lineTo(W-16,y+d);cx.stroke()}
+  cx.setLineDash([]);
+ }
+ cx.font='600 20px -apple-system,system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+ for(let i=0;i<N;i++){
+  const y=ry(i),on=i===row&&!locked,dn=i<row||locked;
+  cx.beginPath();cx.arc(34,y,18,0,6.3);
+  if(on){cx.fillStyle=css('--accent');cx.fill();cx.fillStyle='#fff'}
+  else if(dn){cx.fillStyle=css('--ok');cx.fill();cx.fillStyle='#fff'}
+  else{cx.strokeStyle=css('--line');cx.lineWidth=2;cx.stroke();cx.fillStyle=css('--muted')}
+  cx.fillText(dn?'✓':i+1,34,y+1);
+  if(i<=row&&(!locked||i<N)){dot(xl,y,css('--ink'));dot(xr,y,css('--ink'))}
+ }
+ cx.strokeStyle=css('--ink');cx.lineWidth=5;cx.lineCap='round';cx.lineJoin='round';
+ done.forEach(s=>path(s,true));
+ if(cur&&cur.length)path(cur,false);
+ $('#sub').textContent=`Frame ${fr+1} of ${F} · Line ${Math.min(row+1,N)} of ${N}`;
+}
+function say(t){const a=$('#alert');a.textContent=t;a.classList.remove('show');void a.offsetWidth;a.classList.add('show');clearTimeout(tm);tm=setTimeout(()=>a.classList.remove('show'),1600)}
+const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ if(e.pointerType==='pen')penSeen=true;
+ if((e.pointerType==='touch'&&penSeen)||locked||over)return;
+ const p=pos(e);
+ if(Math.hypot(p[0]-xl,p[1]-ry(row))>hit){say('Start at the left dot');return}
+ cv.setPointerCapture(e.pointerId);cur=[p];render();
+});
+cv.addEventListener('pointermove',e=>{
+ if(!cur)return;e.preventDefault();
+ const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+ for(const c of(evs.length?evs:[e])){
+  const p=pos(c);
+  if(Math.abs(p[1]-ry(row))>band){cur=null;restLine++;restTot++;say('Out of bounds, Try again');render();return}
+  cur.push(p);
+  if(Math.hypot(p[0]-xr,p[1]-ry(row))<hit*.8){finish();return}
+ }
+ render();
+});
+const lift=()=>{if(cur){cur=null;render()}};
+cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);
+for(const ev of['gesturestart','contextmenu','touchmove'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+function finish(){
+ cur.push([xr,ry(row)]);done.push(cur.map(p=>[p[0]/W,p[1]/H]));cur=null;
+ if(restLine===0)oneShot++;restLine=0;row++;
+ if(row===N){
+  locked=true;render();
+  setTimeout(()=>{if(fr===F-1)results();else{fr++;row=0;done=[];locked=false;render();say('Frame '+(fr+1)+' of '+F)}},800);
+ }else render();
+}
+function results(){
+ over=true;$('#r1').textContent=oneShot+' of 20';$('#r2').textContent=restTot;$('#results').style.display='flex';
+}
+$('#again').onclick=()=>{fr=0;row=0;done=[];cur=null;restLine=restTot=oneShot=0;locked=over=false;$('#results').style.display='none';render()};
+function png(){
+ const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+ x.fillStyle='#f6f3ec';x.fillRect(0,0,1080,1350);
+ x.fillStyle='#fffdf8';x.strokeStyle='#e2dccd';x.lineWidth=3;x.beginPath();x.roundRect(60,60,960,1230,36);x.fill();x.stroke();
+ x.strokeStyle='#1d2a44';x.fillStyle='#1d2a44';x.lineWidth=6;x.lineCap='round';
+ for(let i=0;i<5;i++){const y=150+i*34;x.beginPath();x.moveTo(300,y);x.lineTo(780,y);x.stroke();for(const px of[300,780]){x.beginPath();x.arc(px,y,9,0,6.3);x.fill()}}
+ x.textAlign='center';x.textBaseline='alphabetic';
+ x.fillStyle='#e4572e';x.font='700 120px -apple-system,system-ui,sans-serif';x.fillText('Right in line!',540,470);
+ x.fillStyle='#1d2a44';x.font='500 56px -apple-system,system-ui,sans-serif';x.fillText('Completed all 20 Lines!',540,580);
+ [['Lines completed in one attempt',oneShot+' of 20'],['Line Restarts',String(restTot)]].forEach((r,i)=>{
+  const y=680+i*170;x.strokeStyle='#e2dccd';x.beginPath();x.roundRect(120,y,840,130,24);x.stroke();
+  x.textAlign='left';x.fillStyle='#6b6658';x.font='400 38px -apple-system,system-ui,sans-serif';x.fillText(r[0],160,y+80);
+  x.textAlign='right';x.fillStyle='#1d2a44';x.font='700 52px -apple-system,system-ui,sans-serif';x.fillText(r[1],920,y+84);
+ });
+ x.textAlign='center';x.fillStyle='#6b6658';x.font='400 32px -apple-system,system-ui,sans-serif';x.fillText('Draw a straight line · 4 frames × 5 lines',540,1200);
+ return new Promise(r=>c.toBlob(r,'image/png'));
+}
+$('#dl').onclick=async()=>{
+ try{const blob=await png(),u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download='right-in-line-score.png';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),4000);$('#note').textContent='Saved to your downloads.'}
+ catch(err){$('#note').textContent='Couldn’t save the image. Try a screenshot instead.'}
+};
+addEventListener('resize',size);addEventListener('orientationchange',()=>setTimeout(size,200));
+size();
+</script></body></html>
